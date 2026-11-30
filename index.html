@@ -1417,7 +1417,7 @@ body.rol-usuario .solo-admin{display:none !important;}
         <div class="field"><label>Batería %</label><input id="csBateria" type="number" min="0" max="100" placeholder="100"></div>
         <div class="field"><label>IMEI</label><input id="csImei" placeholder="15 dígitos" maxlength="15" oninput="this.value=this.value.replace(/\D/g,'').slice(0,15)"></div>
         <div class="field"><label>Deuda por este equipo (USD)</label><input id="csDeuda" type="number" placeholder="0"></div>
-        <div class="field"><label>Medio de pago</label>
+        <div class="field" style="grid-column:span 2;min-width:260px;"><label>Medio de pago</label>
           <div style="display:flex;gap:6px;align-items:center;">
             <select id="csMedioPago" style="flex:1;"><option value="">Sin especificar</option><option value="efectivo">💵 Efectivo</option><option value="transferencia">🏦 Transferencia</option><option value="cripto">₿ Cripto</option><option value="debito">💳 Tarjeta de Débito</option><option value="credito">💳 Tarjeta de Crédito</option><option value="cuenta_corriente">📒 Cuenta Corriente</option></select>
             <select id="csMoneda" style="width:80px;font-size:12px;" onchange="actualizarMonedaLabel('cs',0)"><option value="USD">🇺🇸 USD</option><option value="ARS">🇦🇷 ARS</option></select>
