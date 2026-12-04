@@ -1525,6 +1525,22 @@ body.rol-usuario .solo-admin{display:none !important;}
   <div id="moduloDiagnostico" style="display:none;">
     <header class="top"><h1>📋 Checkeo y Diagnóstico de iPhone</h1></header>
 
+    <!-- COTIZADOR ONLINE PARA CLIENTES -->
+    <div class="card" id="cotizadorCard">
+      <h2>📲 Cotizador online para clientes</h2>
+      <div class="note" style="margin-top:0;margin-bottom:14px;">Mandale este link al cliente: elige su iPhone, la batería y los detalles, sube hasta 4 fotos, ve cuánto le tomamos el equipo y te lo envía por WhatsApp. Precio = precio de Marketing − USD 150, menos batería (86-90% −20, 81-85% −30, 80% o menos −40), Face ID −100 y cámara −100. Pantalla rota: no se toma. Tapa trasera rota u otro problema: pasa a revisión. Los precios quedan fijos en el link al momento de generarlo.</div>
+      <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+        <div class="field"><label>Tu WhatsApp (adonde llegan las cotizaciones)</label><input id="cotWaNegocio" placeholder="Ej: 5491112345678" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'');ls_set('cotizador_wa_negocio',this.value)"></div>
+        <div class="field"><label>WhatsApp del cliente (opcional)</label><input id="cotWaCliente" placeholder="Ej: 5491187654321" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'')"></div>
+        <div class="field"><button class="btn" style="width:100%;background:#25D366;color:#062b14;" onclick="cotEnviarWhatsApp()">Enviar link por WhatsApp</button></div>
+        <div class="field"><button class="btn ghost" style="width:100%;" onclick="cotCopiarLink()">Copiar link</button></div>
+      </div>
+      <details style="margin-top:12px;" ontoggle="if(this.open)cotRenderPrecios()">
+        <summary style="cursor:pointer;font-size:13px;color:var(--txt2);">Ver precios que se van a usar</summary>
+        <div id="cotPreciosLista" style="margin-top:10px;font-size:13px;"></div>
+      </details>
+    </div>
+
     <!-- LISTADO DE DIAGNÓSTICOS -->
     <div class="card" id="diagListCard">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -8030,6 +8046,50 @@ function renderMarketing(){
   });
 }
 
+
+/* ---------- COTIZADOR ONLINE PARA CLIENTES (link público cotizar.html) ---------- */
+function cotClave(modelo, cap){ return String(modelo||'').trim()+'|'+String(cap||'').replace(/\s/g,'').toUpperCase(); }
+function cotPreciosLista(){
+  // Mismo precio que muestra Marketing (equipos disponibles). Si hay varios del mismo modelo/capacidad, se usa el más alto.
+  const p = {};
+  (equipos||[]).filter(e=>e.estado==='disponible' && e.modelo && e.almacenamiento).forEach(e=>{
+    const precio = Number(e.sugerido || e.venta || e.compra) || 0;
+    if(!precio) return;
+    const k = cotClave(e.modelo, e.almacenamiento);
+    if(!p[k] || precio > p[k]) p[k] = precio;
+  });
+  return p;
+}
+function cotGenerarLink(){
+  const w = (document.getElementById('cotWaNegocio').value||'').replace(/\D/g,'');
+  if(!w){ alert('Cargá tu número de WhatsApp (con código de país, ej: 5491112345678) para recibir las cotizaciones.'); return null; }
+  const data = { v:1, w, f:hoyISO(), p:cotPreciosLista() };
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/,'');
+  return base + 'cotizar.html#d=' + b64;
+}
+function cotCopiarLink(){
+  const link = cotGenerarLink(); if(!link) return;
+  const ok = ()=>{ if(typeof mostrarToast==='function') mostrarToast('Link copiado'); else alert('Link copiado'); };
+  if(navigator.clipboard) navigator.clipboard.writeText(link).then(ok).catch(()=>prompt('Copiá el link:', link));
+  else prompt('Copiá el link:', link);
+}
+function cotEnviarWhatsApp(){
+  const link = cotGenerarLink(); if(!link) return;
+  const tel = (document.getElementById('cotWaCliente').value||'').replace(/\D/g,'');
+  const msg = `¡Hola! 👋 Somos *Aruba Apple*.\nCotizá tu iPhone usado en 1 minuto desde este link: elegí el modelo, la batería, los detalles y subí fotos 📸\n\n${link}`;
+  window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+}
+function cotRenderPrecios(){
+  const p = cotPreciosLista();
+  const cont = document.getElementById('cotPreciosLista');
+  const ks = Object.keys(p).sort((a,b)=>{ const ia=MODELOS.indexOf(a.split('|')[0]), ib=MODELOS.indexOf(b.split('|')[0]); return ia-ib || a.localeCompare(b); });
+  if(!ks.length){ cont.innerHTML = '<div class="empty">No hay equipos disponibles con precio en Marketing. Los clientes van a ver "pasa a revisión".</div>'; return; }
+  cont.innerHTML = '<table><thead><tr><th>Modelo</th><th>Capacidad</th><th>Precio Marketing</th><th>Toma (batería 91-100%)</th></tr></thead><tbody>' +
+    ks.map(k=>{ const [m,c]=k.split('|'); return `<tr><td>${m}</td><td>${c}</td><td>USD ${fmt(p[k])}</td><td>USD ${fmt(p[k]-150)}</td></tr>`; }).join('') +
+    '</tbody></table><div class="note">Los modelos que no figuran acá le aparecen al cliente como "pasa a revisión".</div>';
+}
+document.addEventListener('DOMContentLoaded', ()=>{ const el=document.getElementById('cotWaNegocio'); if(el) el.value = ls_get('cotizador_wa_negocio','') || ''; });
 /* ---------- CONEXIÓN A LA BASE DE DATOS (para sincronización en la nube) ---------- */
 const SUPABASE_URL = 'https://vbbdxqxnjzziqteomuxp.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZiYmR4cXhuanp6aXF0ZW9tdXhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA2NTE3MzUsImV4cCI6MjEwNjIyNzczNX0.1mFzuiOIsfZZvJnALkoUOiIspyzGdJKhUGm7dzZnnds';
