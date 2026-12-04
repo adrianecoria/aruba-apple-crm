@@ -1545,7 +1545,7 @@ body.rol-usuario .solo-admin{display:none !important;}
       <h2>📲 Cotizador online para clientes</h2>
       <div class="note" style="margin-top:0;margin-bottom:14px;">Mandale este link al cliente: elige su iPhone, la batería y los detalles, sube hasta 4 fotos, ve cuánto le tomamos el equipo y la cotización te llega a la pestaña "Diagnóstico de cliente — Revisar". Precio = precio de Marketing − USD 150, menos batería (86-90% −20, 81-85% −30, 80% o menos −40), Face ID −100 y cámara −100. Pantalla rota: no se toma. Tapa trasera rota u otro problema: pasa a revisión. Los precios quedan fijos en el link al momento de generarlo.</div>
       <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
-        <div class="field"><label>Tu WhatsApp (adonde llegan las cotizaciones)</label><input id="cotWaNegocio" placeholder="Ej: 5491112345678" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'');ls_set('cotizador_wa_negocio',this.value)"></div>
+        <div class="field"><label>Tu WhatsApp (adonde llegan las cotizaciones)</label><input id="cotWaNegocio" placeholder="Ej: 5491112345678" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'');ls_set('cotizador_wa_negocio',this.value)" onchange="cotGuardarConfig()"></div>
         <div class="field"><label>WhatsApp del cliente (opcional)</label><input id="cotWaCliente" placeholder="Ej: 5491187654321" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'')"></div>
         <div class="field"><button class="btn" style="width:100%;background:#25D366;color:#062b14;" onclick="cotEnviarWhatsApp()">Enviar link por WhatsApp</button></div>
         <div class="field"><button class="btn ghost" style="width:100%;" onclick="cotCopiarLink()">Copiar link</button></div>
@@ -1572,7 +1572,7 @@ body.rol-usuario .solo-admin{display:none !important;}
       </div>
       <div id="diagPaneClientes" style="display:none;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0;">
-          <input type="text" id="cotBuscar" placeholder="Buscar por nombre, teléfono o modelo..." oninput="renderCotizacionesOnline()" style="flex:1;min-width:200px;max-width:400px;">
+          <input type="text" id="cotBuscar" placeholder="Buscar por nombre, teléfono, modelo o vendedor..." oninput="renderCotizacionesOnline()" style="flex:1;min-width:200px;max-width:400px;">
           <select id="cotFiltroEstado" onchange="renderCotizacionesOnline()" style="width:auto;">
             <option value="pendientes">Por revisar</option>
             <option value="revisado">Revisados</option>
@@ -2361,7 +2361,7 @@ async function intentarLogin(){
     /* Guardar token y recrear cliente con header de sesión */
     localStorage.setItem('crm_session_token', res.token);
     sbClient = crearClienteSupabase(res.token);
-    setTimeout(()=>cargarCotizacionesOnline(), 1500);
+    setTimeout(()=>{ cargarCotizacionesOnline(); cotCargarConfig(); }, 1500);
     const sesion = { rol: res.rol, nombre: res.nombre, usuario: u };
     if(res.rol === 'usuario'){
       const vend = usuarios.find(x => x.usuario === u);
@@ -8103,7 +8103,8 @@ function cotPreciosLista(){
 function cotGenerarLink(){
   const w = cotTelWa(document.getElementById('cotWaNegocio').value);
   if(!w){ alert('Cargá tu número de WhatsApp (con código de país, ej: 5491112345678) para recibir las cotizaciones.'); return null; }
-  const data = { v:1, w, f:hoyISO(), p:cotPreciosLista() };
+  const ag = (sesionActual && (sesionActual.nombre || sesionActual.usuario)) || '';
+  const data = { v:1, w, f:hoyISO(), ag:String(ag).slice(0,60), o:'crm', p:cotPreciosLista() };
   const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/,'');
   return base + 'cotizar.html#d=' + b64;
@@ -8129,8 +8130,22 @@ function cotRenderPrecios(){
     ks.map(k=>{ const [m,c]=k.split('|'); return `<tr><td>${m}</td><td>${c}</td><td>USD ${fmt(p[k])}</td><td>USD ${fmt(p[k]-150)}</td></tr>`; }).join('') +
     '</tbody></table><div class="note">Los modelos que no figuran acá le aparecen al cliente como "pasa a revisión".</div>';
 }
-document.addEventListener('DOMContentLoaded', ()=>{ const el=document.getElementById('cotWaNegocio'); if(el) el.value = ls_get('cotizador_wa_negocio','') || ''; if(localStorage.getItem('crm_session_token')) setTimeout(()=>cargarCotizacionesOnline(), 2500); });
+document.addEventListener('DOMContentLoaded', ()=>{ const el=document.getElementById('cotWaNegocio'); if(el) el.value = ls_get('cotizador_wa_negocio','') || ''; if(localStorage.getItem('crm_session_token')) setTimeout(()=>{ cargarCotizacionesOnline(); cotCargarConfig(); }, 2500); });
 
+// El WhatsApp del negocio se comparte con la app de Mensajes (para el botón de respaldo del cotizador)
+function cotGuardarConfig(){
+  const wa = cotTelWa(document.getElementById('cotWaNegocio').value);
+  ls_set('cotizador_wa_negocio', wa);
+  if(sbClient) sbClient.from('crm_datos').upsert({ clave:'cotizador_config', valor:{ wa }, actualizado_en:new Date().toISOString() }).then(({error})=>{ if(error) console.error('cotizador_config', error); });
+}
+async function cotCargarConfig(){
+  const el = document.getElementById('cotWaNegocio');
+  if(!el || el.value || !sbClient) return;
+  try{
+    const { data } = await sbClient.from('crm_datos').select('valor').eq('clave','cotizador_config').maybeSingle();
+    if(data && data.valor && data.valor.wa && !el.value){ el.value = data.valor.wa; ls_set('cotizador_wa_negocio', data.valor.wa); }
+  }catch(e){}
+}
 /* ---------- DIAGNÓSTICO DE CLIENTE — REVISAR (cotizaciones que llegan desde cotizar.html) ---------- */
 let cotizacionesOnline = [];
 let cotErrorCarga = '';
@@ -8148,6 +8163,13 @@ function cotTelWa(t){
   if(d.length===12){ for(const p of [2,3,4]){ if(d.substr(p,2)==='15'){ d = d.slice(0,p)+d.slice(p+2); break; } } }
   if(d.length===10) return '549'+d;
   return d;
+}
+function cotAgenteHtml(c){
+  const d = c.detalles || {};
+  const agente = c.agente || d.agente, origen = c.origen || d.origen;
+  const org = origen==='mensajes' ? '💬 Mensajes' : origen==='crm' ? '🖥 CRM' : '';
+  if(!agente && !org) return '<span style="color:var(--txt3);">—</span>';
+  return `${cotEsc(agente||'Sin nombre')}${org ? `<br><span style="font-size:11px;color:var(--txt2);">${org}</span>` : ''}`;
 }
 function cotFecha(iso){ try{ const d=new Date(iso); return d.toLocaleDateString('es-AR')+' '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return iso||''; } }
 function cotResultadoHtml(c){
@@ -8215,18 +8237,19 @@ function renderCotizacionesOnline(){
   const lista = cotizacionesOnline.filter(c=>{
     if(f==='pendientes' && c.estado!=='nuevo') return false;
     if((f==='revisado' || f==='descartado') && c.estado!==f) return false;
-    return !q || [c.nombre,c.telefono,c.modelo,c.capacidad].join(' ').toLowerCase().includes(q);
+    return !q || [c.nombre,c.telefono,c.modelo,c.capacidad,c.agente,(c.detalles||{}).agente].join(' ').toLowerCase().includes(q);
   });
   empty.textContent = f==='pendientes' ? 'No hay cotizaciones de clientes por revisar.' : 'No hay cotizaciones para mostrar.';
   empty.style.display = lista.length ? 'none' : 'block';
   if(!lista.length){ cont.innerHTML=''; return; }
   cont.innerHTML = `<div style="overflow-x:auto;"><table class="tabla"><thead><tr>
-    <th>Fecha</th><th>Cliente</th><th>Equipo</th><th>Batería</th><th>Cotización</th><th>Fotos</th><th>Estado</th><th>Acciones</th>
+    <th>Fecha</th><th>Cliente</th><th>Enviado por</th><th>Equipo</th><th>Batería</th><th>Cotización</th><th>Fotos</th><th>Estado</th><th>Acciones</th>
   </tr></thead><tbody>${lista.map(c=>{
     const fotos = cotFotosValidas(c);
     return `<tr>
       <td data-label="Fecha">${cotEsc(cotFecha(c.creado_en))}</td>
       <td data-label="Cliente">${cotEsc(c.nombre)}<br><span style="font-size:12px;color:var(--txt2);">${cotEsc(c.telefono)}</span></td>
+      <td data-label="Enviado por">${cotAgenteHtml(c)}</td>
       <td data-label="Equipo">${cotEsc(c.modelo)} ${cotEsc(c.capacidad)}</td>
       <td data-label="Batería">${cotEsc(c.bateria)}</td>
       <td data-label="Cotización">${cotResultadoHtml(c)}</td>
@@ -8261,6 +8284,7 @@ function verCotizacionOnline(id){
     <div class="cot-kv">
       <b>Cliente</b><span>${cotEsc(c.nombre)}</span>
       <b>WhatsApp</b><span>${cotEsc(c.telefono)}</span>
+      <b>Enviado por</b><span>${cotAgenteHtml(c)}</span>
       <b>Batería</b><span>${cotEsc(c.bateria)}</span>
       ${cotDetalleTexto(c).map(([k,v])=>`<b>${k}</b><span>${cotEsc(v)}</span>`).join('')}
       ${d.precio_lista ? `<b>Precio lista usado</b><span>USD ${fmt(d.precio_lista)}${d.link_fecha?' (link del '+cotEsc(d.link_fecha)+')':''}</span>` : ''}

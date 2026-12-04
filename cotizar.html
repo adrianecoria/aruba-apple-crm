@@ -278,6 +278,7 @@ function enviarWa(){
   const nombre = document.getElementById('nombre').value.trim();
   let msg = `📲 *Cotización de iPhone usado*\n`;
   if(nombre) msg += `👤 ${nombre}\n`;
+  if(DATA.ag) msg += `🧑‍💼 Link enviado por: ${String(DATA.ag).slice(0,80)}\n`;
   msg += `\n📱 *Equipo:* ${ultimo.modelo} ${ultimo.cap}\n🔋 *Batería:* ${BATERIA_TXT[estado.bateria]}\n\n🔎 *Detalles:*\n` + textoDetalles().map(t=>'• '+t).join('\n') + '\n\n';
   if(ultimo.tipo==='ok') msg += `💵 *Cotización:* USD ${fmt(ultimo.precio)}`;
   else if(ultimo.tipo==='rechazado') msg += `❌ *Resultado:* no se toma (pantalla rota)`;
@@ -342,10 +343,22 @@ async function guardarEnCRM(){
       detalles:{ pantalla_rota:estado.pantalla==='si', faceid_funciona:estado.faceid==='si', tapa_rota:estado.tapa==='si', camara_funciona:estado.camara==='si', otro_problema:estado.otro==='si', otro_detalle:estado.otro==='si'?document.getElementById('otroTxt').value.trim().slice(0,500):'', precio_lista:ultimo.lista||null, link_fecha:DATA.f||null },
       resultado:ultimo.tipo, precio:ultimo.tipo==='ok'?ultimo.precio:null,
       motivo:ultimo.tipo==='revision'?ultimo.revision.join(', '):ultimo.tipo==='rechazado'?'pantalla rota':null,
-      fotos:urls
+      fotos:urls,
+      agente: DATA.ag ? String(DATA.ag).slice(0,80) : null,
+      origen: DATA.o==='mensajes' || DATA.o==='crm' ? DATA.o : null
     };
-    const r = await fetch(`${SB_URL}/rest/v1/cotizaciones_online`, {method:'POST', headers:{...SB_HEADERS, 'Content-Type':'application/json', Prefer:'return=minimal'}, body:JSON.stringify(fila)});
-    if(!r.ok) throw new Error('guardar: '+r.status+' '+(await r.text()).slice(0,120));
+    const post = body => fetch(`${SB_URL}/rest/v1/cotizaciones_online`, {method:'POST', headers:{...SB_HEADERS, 'Content-Type':'application/json', Prefer:'return=minimal'}, body:JSON.stringify(body)});
+    let r = await post(fila);
+    if(!r.ok){
+      const txt = await r.text();
+      // Si la base todavía no tiene las columnas agente/origen, se guarda igual sin ellas
+      if(/agente|origen|PGRST204/.test(txt)){
+        const sinAgente = {...fila}; delete sinAgente.agente; delete sinAgente.origen;
+        sinAgente.detalles = {...fila.detalles, agente:fila.agente, origen:fila.origen};
+        r = await post(sinAgente);
+        if(!r.ok) throw new Error('guardar: '+r.status+' '+(await r.text()).slice(0,120));
+      }else throw new Error('guardar: '+r.status+' '+txt.slice(0,120));
+    }
     enviado = true;
     btn.style.display = 'none';
     document.getElementById('enviadoOk').style.display = 'block';
