@@ -8188,12 +8188,18 @@ async function cargarCotizacionesOnline(avisar){
     const { data, error } = await sbClient.from('cotizaciones_online').select('*').order('creado_en', {ascending:false}).limit(500);
     if(error) throw error;
     cotizacionesOnline = data || [];
+    if(!cotizacionesOnline.length){
+      const { data:ok } = await sbClient.rpc('sesion_valida');
+      if(ok === false) throw new Error('SESION_VENCIDA');
+    }
     cotErrorCarga = '';
     if(avisar) showToast('Cotizaciones actualizadas');
   }catch(e){
     console.error('cotizaciones_online', e);
     const msg = (e && (e.message||e.code)) || String(e);
-    cotErrorCarga = /does not exist|schema cache|PGRST205|42P01/i.test(msg)
+    cotErrorCarga = msg==='SESION_VENCIDA'
+      ? 'Tu sesión con la base de datos venció, por eso no se ven las cotizaciones (y puede que tus otros cambios tampoco se estén guardando en la nube). Tocá "Cerrar sesión" y volvé a entrar con tu usuario.'
+      : /does not exist|schema cache|PGRST205|42P01/i.test(msg)
       ? 'Falta crear la tabla de cotizaciones en Supabase (archivo supabase-cotizaciones-online.sql).'
       : 'No se pudieron cargar las cotizaciones: ' + msg;
   }finally{ cotCargando = false; }
