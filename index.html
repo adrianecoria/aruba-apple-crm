@@ -8101,7 +8101,7 @@ function cotPreciosLista(){
   return p;
 }
 function cotGenerarLink(){
-  const w = (document.getElementById('cotWaNegocio').value||'').replace(/\D/g,'');
+  const w = cotTelWa(document.getElementById('cotWaNegocio').value);
   if(!w){ alert('Cargá tu número de WhatsApp (con código de país, ej: 5491112345678) para recibir las cotizaciones.'); return null; }
   const data = { v:1, w, f:hoyISO(), p:cotPreciosLista() };
   const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -8116,7 +8116,7 @@ function cotCopiarLink(){
 }
 function cotEnviarWhatsApp(){
   const link = cotGenerarLink(); if(!link) return;
-  const tel = (document.getElementById('cotWaCliente').value||'').replace(/\D/g,'');
+  const tel = document.getElementById('cotWaCliente').value.trim() ? cotTelWa(document.getElementById('cotWaCliente').value) : '';
   const msg = `¡Hola! 👋 Somos *Aruba Apple*.\nCotizá tu iPhone usado en 1 minuto desde este link: elegí el modelo, la batería, los detalles y subí fotos 📸\n\n${link}`;
   window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, '_blank');
 }
