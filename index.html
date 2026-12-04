@@ -419,6 +419,21 @@ select option{background:#1a1220;}
 .tab.active{color:#fff; background:linear-gradient(135deg,var(--grad1),var(--grad2)); border-color:transparent;}
 
 .form-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px; align-items:end;}
+.diag-tabs{display:flex; gap:6px; flex-wrap:wrap;}
+.diag-tab{background:rgba(255,255,255,0.06); border:1px solid var(--card-b); color:var(--txt2); border-radius:12px; padding:9px 14px; font:inherit; font-family:'Manrope',sans-serif; font-weight:700; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:8px;}
+.diag-tab.on{background:linear-gradient(135deg,rgba(255,47,176,0.30),rgba(178,59,240,0.30)); border-color:var(--grad1); color:var(--txt);}
+.diag-tab-badge,.nav-badge{background:var(--red); color:#fff; border-radius:999px; font-size:11px; font-weight:800; min-width:20px; height:20px; padding:0 6px; display:inline-grid; place-items:center;}
+.nav-badge{margin-left:6px;}
+.cot-fotos-mini{display:flex; gap:4px;}
+.cot-fotos-mini img{width:34px; height:34px; object-fit:cover; border-radius:6px; border:1px solid var(--card-b);}
+.cot-modal{position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:9000; display:flex; align-items:flex-start; justify-content:center; padding:24px 16px; overflow-y:auto;}
+.cot-modal-box{width:100%; max-width:640px; margin:auto 0; background:#1a1220 !important; backdrop-filter:none;}
+.cot-modal-box textarea{background:rgba(0,0,0,0.35); color:var(--txt); border:1px solid var(--card-b); border-radius:10px; padding:10px; font:inherit;}
+.cot-modal-fotos{display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin:12px 0;}
+.cot-modal-fotos a{display:block; aspect-ratio:1; border-radius:10px; overflow:hidden; border:1px solid var(--card-b);}
+.cot-modal-fotos img{width:100%; height:100%; object-fit:cover; display:block;}
+.cot-kv{display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:14px; margin-top:10px;}
+.cot-kv b{color:var(--txt2); font-weight:500;}
 .card-destacada{
   background:linear-gradient(135deg, rgba(255,47,176,0.20), rgba(178,59,240,0.20));
   border:1px solid rgba(255,111,198,0.45);
@@ -1528,7 +1543,7 @@ body.rol-usuario .solo-admin{display:none !important;}
     <!-- COTIZADOR ONLINE PARA CLIENTES -->
     <div class="card" id="cotizadorCard">
       <h2>📲 Cotizador online para clientes</h2>
-      <div class="note" style="margin-top:0;margin-bottom:14px;">Mandale este link al cliente: elige su iPhone, la batería y los detalles, sube hasta 4 fotos, ve cuánto le tomamos el equipo y te lo envía por WhatsApp. Precio = precio de Marketing − USD 150, menos batería (86-90% −20, 81-85% −30, 80% o menos −40), Face ID −100 y cámara −100. Pantalla rota: no se toma. Tapa trasera rota u otro problema: pasa a revisión. Los precios quedan fijos en el link al momento de generarlo.</div>
+      <div class="note" style="margin-top:0;margin-bottom:14px;">Mandale este link al cliente: elige su iPhone, la batería y los detalles, sube hasta 4 fotos, ve cuánto le tomamos el equipo y la cotización te llega a la pestaña "Diagnóstico de cliente — Revisar". Precio = precio de Marketing − USD 150, menos batería (86-90% −20, 81-85% −30, 80% o menos −40), Face ID −100 y cámara −100. Pantalla rota: no se toma. Tapa trasera rota u otro problema: pasa a revisión. Los precios quedan fijos en el link al momento de generarlo.</div>
       <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
         <div class="field"><label>Tu WhatsApp (adonde llegan las cotizaciones)</label><input id="cotWaNegocio" placeholder="Ej: 5491112345678" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'');ls_set('cotizador_wa_negocio',this.value)"></div>
         <div class="field"><label>WhatsApp del cliente (opcional)</label><input id="cotWaCliente" placeholder="Ej: 5491187654321" inputmode="tel" oninput="this.value=this.value.replace(/\D/g,'')"></div>
@@ -1544,12 +1559,36 @@ body.rol-usuario .solo-admin{display:none !important;}
     <!-- LISTADO DE DIAGNÓSTICOS -->
     <div class="card" id="diagListCard">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <h2>Diagnósticos realizados</h2>
-        <button class="btn" onclick="iniciarNuevoDiagnostico()">+ Nuevo Diagnóstico</button>
+        <div class="diag-tabs">
+          <button type="button" class="diag-tab on" id="diagTabRealizados" onclick="diagCambiarTab('realizados')">Diagnósticos realizados</button>
+          <button type="button" class="diag-tab" id="diagTabClientes" onclick="diagCambiarTab('clientes')">Diagnóstico de cliente — Revisar <span class="diag-tab-badge" id="cotBadge" style="display:none;"></span></button>
+        </div>
+        <button class="btn" id="diagBtnNuevo" onclick="iniciarNuevoDiagnostico()">+ Nuevo Diagnóstico</button>
       </div>
-      <input type="text" id="diagBuscar" placeholder="Buscar por IMEI, serial, modelo o cliente..." oninput="renderDiagnosticos()" style="margin:12px 0;width:100%;max-width:400px;">
-      <div id="diagListado"></div>
-      <div class="empty" id="diagEmpty" style="display:none;">No hay diagnósticos registrados aún.</div>
+      <div id="diagPaneRealizados">
+        <input type="text" id="diagBuscar" placeholder="Buscar por IMEI, serial, modelo o cliente..." oninput="renderDiagnosticos()" style="margin:12px 0;width:100%;max-width:400px;">
+        <div id="diagListado"></div>
+        <div class="empty" id="diagEmpty" style="display:none;">No hay diagnósticos registrados aún.</div>
+      </div>
+      <div id="diagPaneClientes" style="display:none;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0;">
+          <input type="text" id="cotBuscar" placeholder="Buscar por nombre, teléfono o modelo..." oninput="renderCotizacionesOnline()" style="flex:1;min-width:200px;max-width:400px;">
+          <select id="cotFiltroEstado" onchange="renderCotizacionesOnline()" style="width:auto;">
+            <option value="pendientes">Por revisar</option>
+            <option value="revisado">Revisados</option>
+            <option value="descartado">Descartados</option>
+            <option value="todos">Todos</option>
+          </select>
+          <button class="btn ghost small" onclick="cargarCotizacionesOnline(true)">↻ Actualizar</button>
+        </div>
+        <div id="cotListado"></div>
+        <div class="empty" id="cotEmpty" style="display:none;">No hay cotizaciones de clientes por revisar.</div>
+      </div>
+    </div>
+
+    <!-- DETALLE DE COTIZACIÓN ONLINE -->
+    <div id="cotModal" class="cot-modal" style="display:none;" onclick="if(event.target===this)cerrarCotizacionOnline()">
+      <div class="card cot-modal-box" id="cotModalBox"></div>
     </div>
 
     <!-- FORMULARIO NUEVO DIAGNÓSTICO -->
@@ -2322,6 +2361,7 @@ async function intentarLogin(){
     /* Guardar token y recrear cliente con header de sesión */
     localStorage.setItem('crm_session_token', res.token);
     sbClient = crearClienteSupabase(res.token);
+    setTimeout(()=>cargarCotizacionesOnline(), 1500);
     const sesion = { rol: res.rol, nombre: res.nombre, usuario: u };
     if(res.rol === 'usuario'){
       const vend = usuarios.find(x => x.usuario === u);
@@ -2400,7 +2440,7 @@ function switchModule(m){
   if(m==='proveedores'){ renderProveedores(); }
   if(m==='consignaciones'){ renderConsignaciones(); }
   if(m==='reparaciones'){ renderReparaciones(); }
-  if(m==='diagnostico'){ renderDiagnosticos(); }
+  if(m==='diagnostico'){ renderDiagnosticos(); cargarCotizacionesOnline(); }
   if(m==='marketing'){ renderMarketing(); }
   if(m==='analisis'){ renderAnalisis(); }
   if(m==='comercios'){ renderComercios(); }
@@ -8070,7 +8110,7 @@ function cotGenerarLink(){
 }
 function cotCopiarLink(){
   const link = cotGenerarLink(); if(!link) return;
-  const ok = ()=>{ if(typeof mostrarToast==='function') mostrarToast('Link copiado'); else alert('Link copiado'); };
+  const ok = ()=>{ if(typeof showToast==='function') showToast('Link copiado'); else alert('Link copiado'); };
   if(navigator.clipboard) navigator.clipboard.writeText(link).then(ok).catch(()=>prompt('Copiá el link:', link));
   else prompt('Copiá el link:', link);
 }
@@ -8089,7 +8129,176 @@ function cotRenderPrecios(){
     ks.map(k=>{ const [m,c]=k.split('|'); return `<tr><td>${m}</td><td>${c}</td><td>USD ${fmt(p[k])}</td><td>USD ${fmt(p[k]-150)}</td></tr>`; }).join('') +
     '</tbody></table><div class="note">Los modelos que no figuran acá le aparecen al cliente como "pasa a revisión".</div>';
 }
-document.addEventListener('DOMContentLoaded', ()=>{ const el=document.getElementById('cotWaNegocio'); if(el) el.value = ls_get('cotizador_wa_negocio','') || ''; });
+document.addEventListener('DOMContentLoaded', ()=>{ const el=document.getElementById('cotWaNegocio'); if(el) el.value = ls_get('cotizador_wa_negocio','') || ''; if(localStorage.getItem('crm_session_token')) setTimeout(()=>cargarCotizacionesOnline(), 2500); });
+
+/* ---------- DIAGNÓSTICO DE CLIENTE — REVISAR (cotizaciones que llegan desde cotizar.html) ---------- */
+let cotizacionesOnline = [];
+let cotErrorCarga = '';
+function cotEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function cotFotosValidas(c){
+  const base = SUPABASE_URL + '/storage/v1/object/public/cotizaciones-fotos/';
+  return (Array.isArray(c.fotos)?c.fotos:[]).filter(u=>typeof u==='string' && u.startsWith(base));
+}
+function cotTelWa(t){
+  let d = String(t||'').replace(/\D/g,'');
+  if(d.startsWith('00')) d = d.slice(2);
+  if(d.startsWith('0')) d = d.slice(1);
+  if(d.startsWith('549')) return d;
+  if(d.startsWith('54') && d.length===12) return '549'+d.slice(2);
+  if(d.length===12){ for(const p of [2,3,4]){ if(d.substr(p,2)==='15'){ d = d.slice(0,p)+d.slice(p+2); break; } } }
+  if(d.length===10) return '549'+d;
+  return d;
+}
+function cotFecha(iso){ try{ const d=new Date(iso); return d.toLocaleDateString('es-AR')+' '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return iso||''; } }
+function cotResultadoHtml(c){
+  if(c.resultado==='ok') return `<span style="color:var(--green);font-weight:700;">USD ${fmt(c.precio)}</span>`;
+  if(c.resultado==='rechazado') return `<span style="color:var(--red);font-weight:600;">🚫 No se toma</span>`;
+  return `<span style="color:var(--amber);font-weight:600;">🔍 Revisión</span>`;
+}
+function cotEstadoHtml(e){
+  if(e==='revisado') return '<span class="badge vendido">Revisado</span>';
+  if(e==='descartado') return '<span class="badge" style="background:rgba(255,255,255,0.08);">Descartado</span>';
+  return '<span class="badge reservado">Nuevo</span>';
+}
+function diagCambiarTab(t){
+  const cli = t==='clientes';
+  document.getElementById('diagTabRealizados').classList.toggle('on', !cli);
+  document.getElementById('diagTabClientes').classList.toggle('on', cli);
+  document.getElementById('diagPaneRealizados').style.display = cli ? 'none' : 'block';
+  document.getElementById('diagPaneClientes').style.display = cli ? 'block' : 'none';
+  document.getElementById('diagBtnNuevo').style.display = cli ? 'none' : '';
+  if(cli) cargarCotizacionesOnline();
+}
+function cotActualizarBadges(){
+  const n = cotizacionesOnline.filter(c=>c.estado==='nuevo').length;
+  const b = document.getElementById('cotBadge');
+  if(b){ b.textContent = n; b.style.display = n ? 'inline-grid' : 'none'; }
+  const nav = document.getElementById('navDiagnostico');
+  if(nav){
+    let nb = document.getElementById('navCotBadge');
+    if(!nb){ nb = document.createElement('span'); nb.id='navCotBadge'; nb.className='nav-badge'; nav.appendChild(nb); }
+    nb.textContent = n; nb.style.display = n ? 'inline-grid' : 'none';
+  }
+}
+let cotCargando = false;
+async function cargarCotizacionesOnline(avisar){
+  if(!sbClient || cotCargando) return;
+  cotCargando = true;
+  try{
+    const { data, error } = await sbClient.from('cotizaciones_online').select('*').order('creado_en', {ascending:false}).limit(500);
+    if(error) throw error;
+    cotizacionesOnline = data || [];
+    cotErrorCarga = '';
+    if(avisar) showToast('Cotizaciones actualizadas');
+  }catch(e){
+    console.error('cotizaciones_online', e);
+    const msg = (e && (e.message||e.code)) || String(e);
+    cotErrorCarga = /does not exist|schema cache|PGRST205|42P01/i.test(msg)
+      ? 'Falta crear la tabla de cotizaciones en Supabase (archivo supabase-cotizaciones-online.sql).'
+      : 'No se pudieron cargar las cotizaciones: ' + msg;
+  }finally{ cotCargando = false; }
+  cotActualizarBadges();
+  renderCotizacionesOnline();
+}
+function renderCotizacionesOnline(){
+  const cont = document.getElementById('cotListado'), empty = document.getElementById('cotEmpty');
+  if(!cont) return;
+  if(cotErrorCarga){ cont.innerHTML = `<div class="note" style="color:var(--amber);">${cotEsc(cotErrorCarga)}</div>`; empty.style.display='none'; return; }
+  const q = (document.getElementById('cotBuscar').value||'').toLowerCase();
+  const f = document.getElementById('cotFiltroEstado').value;
+  const lista = cotizacionesOnline.filter(c=>{
+    if(f==='pendientes' && c.estado!=='nuevo') return false;
+    if((f==='revisado' || f==='descartado') && c.estado!==f) return false;
+    return !q || [c.nombre,c.telefono,c.modelo,c.capacidad].join(' ').toLowerCase().includes(q);
+  });
+  empty.textContent = f==='pendientes' ? 'No hay cotizaciones de clientes por revisar.' : 'No hay cotizaciones para mostrar.';
+  empty.style.display = lista.length ? 'none' : 'block';
+  if(!lista.length){ cont.innerHTML=''; return; }
+  cont.innerHTML = `<div style="overflow-x:auto;"><table class="tabla"><thead><tr>
+    <th>Fecha</th><th>Cliente</th><th>Equipo</th><th>Batería</th><th>Cotización</th><th>Fotos</th><th>Estado</th><th>Acciones</th>
+  </tr></thead><tbody>${lista.map(c=>{
+    const fotos = cotFotosValidas(c);
+    return `<tr>
+      <td data-label="Fecha">${cotEsc(cotFecha(c.creado_en))}</td>
+      <td data-label="Cliente">${cotEsc(c.nombre)}<br><span style="font-size:12px;color:var(--txt2);">${cotEsc(c.telefono)}</span></td>
+      <td data-label="Equipo">${cotEsc(c.modelo)} ${cotEsc(c.capacidad)}</td>
+      <td data-label="Batería">${cotEsc(c.bateria)}</td>
+      <td data-label="Cotización">${cotResultadoHtml(c)}</td>
+      <td data-label="Fotos">${fotos.length ? `<div class="cot-fotos-mini">${fotos.slice(0,4).map(u=>`<img src="${cotEsc(u)}" alt="" loading="lazy">`).join('')}</div>` : '—'}</td>
+      <td data-label="Estado">${cotEstadoHtml(c.estado)}</td>
+      <td data-label="Acciones"><div class="actions">
+        <button class="btn ghost small" onclick="verCotizacionOnline('${cotEsc(c.id)}')">👁 Ver</button>
+        <button class="btn ghost small" onclick="cotWhatsApp('${cotEsc(c.id)}')">💬 WhatsApp</button>
+      </div></td>
+    </tr>`; }).join('')}</tbody></table></div>`;
+}
+function cotDetalleTexto(c){
+  const d = c.detalles || {};
+  const sn = v => v ? 'Sí' : 'No';
+  return [
+    ['Pantalla rota', sn(d.pantalla_rota)], ['Face ID funciona', sn(d.faceid_funciona)], ['Tapa trasera rota', sn(d.tapa_rota)],
+    ['Cámara funciona', sn(d.camara_funciona)], ['Otro problema', d.otro_problema ? 'Sí — '+(d.otro_detalle||'(sin detalle)') : 'No']
+  ];
+}
+function verCotizacionOnline(id){
+  const c = cotizacionesOnline.find(x=>x.id===id); if(!c) return;
+  const d = c.detalles || {};
+  const fotos = cotFotosValidas(c);
+  document.getElementById('cotModalBox').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <h2 style="margin:0;">${cotEsc(c.modelo)} ${cotEsc(c.capacidad)}</h2>
+      <button class="btn ghost small" onclick="cerrarCotizacionOnline()">✕</button>
+    </div>
+    <div style="margin-top:6px;">${cotEstadoHtml(c.estado)} <span style="font-size:12px;color:var(--txt2);margin-left:6px;">${cotEsc(cotFecha(c.creado_en))}</span></div>
+    <div style="font-size:28px;margin:12px 0 4px;">${cotResultadoHtml(c)}</div>
+    ${c.motivo ? `<div style="font-size:13px;color:var(--txt2);">Motivo: ${cotEsc(c.motivo)}</div>` : ''}
+    <div class="cot-kv">
+      <b>Cliente</b><span>${cotEsc(c.nombre)}</span>
+      <b>WhatsApp</b><span>${cotEsc(c.telefono)}</span>
+      <b>Batería</b><span>${cotEsc(c.bateria)}</span>
+      ${cotDetalleTexto(c).map(([k,v])=>`<b>${k}</b><span>${cotEsc(v)}</span>`).join('')}
+      ${d.precio_lista ? `<b>Precio lista usado</b><span>USD ${fmt(d.precio_lista)}${d.link_fecha?' (link del '+cotEsc(d.link_fecha)+')':''}</span>` : ''}
+    </div>
+    ${fotos.length ? `<div class="cot-modal-fotos">${fotos.map(u=>`<a href="${cotEsc(u)}" target="_blank" rel="noopener"><img src="${cotEsc(u)}" alt="Foto del equipo"></a>`).join('')}</div>` : '<div class="note">El cliente no subió fotos.</div>'}
+    <div class="field" style="margin-top:12px;"><label>Nota interna</label><textarea id="cotNota" rows="2" style="width:100%;">${cotEsc(c.nota_interna||'')}</textarea></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+      <button class="btn small" style="background:#25D366;color:#062b14;" onclick="cotWhatsApp('${cotEsc(c.id)}')">💬 Escribir por WhatsApp</button>
+      ${c.estado!=='revisado' ? `<button class="btn small" onclick="cotCambiarEstado('${cotEsc(c.id)}','revisado')">✅ Marcar revisado</button>` : ''}
+      ${c.estado!=='nuevo' ? `<button class="btn ghost small" onclick="cotCambiarEstado('${cotEsc(c.id)}','nuevo')">↩ Volver a por revisar</button>` : ''}
+      ${c.estado!=='descartado' ? `<button class="btn ghost small" onclick="cotCambiarEstado('${cotEsc(c.id)}','descartado')">Descartar</button>` : ''}
+      <button class="btn danger small" onclick="cotEliminar('${cotEsc(c.id)}')">🗑 Borrar</button>
+    </div>`;
+  document.getElementById('cotModal').style.display = 'flex';
+}
+function cerrarCotizacionOnline(){ document.getElementById('cotModal').style.display = 'none'; }
+function cotWhatsApp(id){
+  const c = cotizacionesOnline.find(x=>x.id===id); if(!c) return;
+  let msg = `¡Hola ${c.nombre}! 👋 Te escribimos de *Aruba Apple* por la cotización de tu *${c.modelo} ${c.capacidad}*.`;
+  if(c.resultado==='ok') msg += ` Según lo que nos contaste, te lo tomamos en *USD ${fmt(c.precio)}* (sujeto a revisión del equipo). ¿Cuándo podés acercarte?`;
+  else if(c.resultado==='revision') msg += ` Necesitamos ver el equipo para darte un precio. ¿Cuándo podés acercarte?`;
+  else msg += ` Por el momento no tomamos equipos con la pantalla rota, pero podemos ver otras opciones.`;
+  window.open(`https://wa.me/${cotTelWa(c.telefono)}?text=${encodeURIComponent(msg)}`, '_blank');
+}
+async function cotCambiarEstado(id, estado){
+  const notaEl = document.getElementById('cotNota');
+  const cambios = { estado };
+  if(notaEl) cambios.nota_interna = notaEl.value.trim().slice(0,1000) || null;
+  const { error } = await sbClient.from('cotizaciones_online').update(cambios).eq('id', id);
+  if(error){ alert('No se pudo actualizar: '+error.message); return; }
+  const c = cotizacionesOnline.find(x=>x.id===id); if(c) Object.assign(c, cambios);
+  cerrarCotizacionOnline(); cotActualizarBadges(); renderCotizacionesOnline();
+  showToast(estado==='revisado' ? 'Marcada como revisada' : estado==='descartado' ? 'Cotización descartada' : 'Volvió a por revisar');
+}
+async function cotEliminar(id){
+  if(!confirm('¿Borrar esta cotización? No se puede deshacer.')) return;
+  const { error } = await sbClient.from('cotizaciones_online').delete().eq('id', id);
+  if(error){ alert('No se pudo borrar: '+error.message); return; }
+  cotizacionesOnline = cotizacionesOnline.filter(x=>x.id!==id);
+  cerrarCotizacionOnline(); cotActualizarBadges(); renderCotizacionesOnline();
+}
+// Revisa si llegaron cotizaciones nuevas cada 2 minutos (y al volver a la pestaña)
+setInterval(()=>{ if(document.visibilityState==='visible' && localStorage.getItem('crm_session_token')) cargarCotizacionesOnline(); }, 120000);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && localStorage.getItem('crm_session_token')) cargarCotizacionesOnline(); });
 /* ---------- CONEXIÓN A LA BASE DE DATOS (para sincronización en la nube) ---------- */
 const SUPABASE_URL = 'https://vbbdxqxnjzziqteomuxp.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZiYmR4cXhuanp6aXF0ZW9tdXhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA2NTE3MzUsImV4cCI6MjEwNjIyNzczNX0.1mFzuiOIsfZZvJnALkoUOiIspyzGdJKhUGm7dzZnnds';

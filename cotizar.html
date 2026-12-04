@@ -129,8 +129,10 @@ select option{background:#1a1220;}
     </div>
 
     <div class="card">
-      <label class="lbl" for="nombre">Tu nombre (opcional)</label>
-      <input type="text" id="nombre" placeholder="Ej: Juan" autocomplete="given-name">
+      <div class="row2">
+        <div><label class="lbl" for="nombre">Tu nombre</label><input type="text" id="nombre" placeholder="Ej: Juan" autocomplete="given-name" maxlength="80"></div>
+        <div><label class="lbl" for="telefono">Tu WhatsApp</label><input type="text" id="telefono" placeholder="Ej: 11 2345 6789" inputmode="tel" autocomplete="tel" maxlength="25"></div>
+      </div>
     </div>
 
     <button class="btn" id="btnCotizar">Ver cotización</button>
@@ -139,7 +141,13 @@ select option{background:#1a1220;}
     <div class="card" id="resultado">
       <div id="resContenido"></div>
       <div class="resumen" id="resResumen"></div>
-      <button class="btn wa" id="btnWa">Enviar a Aruba Apple por WhatsApp</button>
+      <button class="btn" id="btnEnviar" style="margin-top:12px;">Enviar cotización a Aruba Apple</button>
+      <div class="err" id="errEnvio"></div>
+      <div id="enviadoOk" style="display:none;margin-top:12px;">
+        <div class="estado" style="color:var(--green);font-size:18px;">✅ ¡Recibimos tu cotización!</div>
+        <div class="detalle">Te vamos a escribir por WhatsApp para coordinar.</div>
+      </div>
+      <button class="btn wa" id="btnWa" style="display:none;">Escribinos por WhatsApp</button>
       <div id="pasoFotos">
         <b style="color:var(--txt);">Paso 2: enviá tus fotos.</b> Tocá el botón, elegí WhatsApp y después el chat de Aruba Apple.
         <button class="btn" id="btnFotos">📸 Enviar mis fotos</button>
@@ -252,7 +260,14 @@ function mostrarResultado(){
   }
   document.getElementById('resResumen').innerHTML =
     `<b>${r.modelo} ${r.cap}</b><br>Batería: ${BATERIA_TXT[estado.bateria]}<br>` + textoDetalles().map(t=>t.replace(/</g,'&lt;')).join('<br>');
-  document.getElementById('btnWa').style.display = DATA.w ? 'block' : 'none';
+  enviado = false;
+  document.getElementById('btnEnviar').style.display = 'block';
+  document.getElementById('btnEnviar').disabled = false;
+  document.getElementById('btnEnviar').textContent = 'Enviar cotización a Aruba Apple';
+  document.getElementById('enviadoOk').style.display = 'none';
+  document.getElementById('errEnvio').textContent = '';
+  document.getElementById('btnWa').style.display = 'none';
+  document.getElementById('pasoFotos').style.display = 'none';
   const res = document.getElementById('resultado');
   res.style.display = 'block';
   res.scrollIntoView({behavior:'smooth', block:'start'});
@@ -267,9 +282,80 @@ function enviarWa(){
   if(ultimo.tipo==='ok') msg += `💵 *Cotización:* USD ${fmt(ultimo.precio)}`;
   else if(ultimo.tipo==='rechazado') msg += `❌ *Resultado:* no se toma (pantalla rota)`;
   else msg += `🔍 *Resultado:* pasa a revisión (${ultimo.revision.join(', ')})`;
-  if(fotos.length) msg += `\n\n📸 Te envío ${fotos.length} foto${fotos.length>1?'s':''} a continuación.`;
+  if(enviado) msg += `\n\n✅ Ya la cargué en el formulario${fotos.length?' con '+fotos.length+' foto'+(fotos.length>1?'s':''):''}.`;
+  else if(fotos.length) msg += `\n\n📸 Te envío ${fotos.length} foto${fotos.length>1?'s':''} a continuación.`;
   window.open(`https://wa.me/${DATA.w}?text=${encodeURIComponent(msg)}`, '_blank');
-  if(fotos.length) document.getElementById('pasoFotos').style.display = 'block';
+  if(!enviado && fotos.length) document.getElementById('pasoFotos').style.display = 'block';
+}
+
+/* ---------- Guardar la cotización en el CRM (Supabase) ---------- */
+const SB_URL = 'https://vbbdxqxnjzziqteomuxp.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZiYmR4cXhuanp6aXF0ZW9tdXhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA2NTE3MzUsImV4cCI6MjEwNjIyNzczNX0.1mFzuiOIsfZZvJnALkoUOiIspyzGdJKhUGm7dzZnnds';
+const SB_HEADERS = {apikey:SB_KEY, Authorization:'Bearer '+SB_KEY};
+let enviado = false;
+
+function uuid(){
+  if(crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6]=(b[6]&15)|64; b[8]=(b[8]&63)|128;
+  const h = Array.from(b, x=>x.toString(16).padStart(2,'0')).join('');
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+// Achica la foto (máx. 1600px, JPEG) para que suba rápido con datos móviles
+function comprimirFoto(file){
+  return new Promise(resolve=>{
+    const img = new Image();
+    img.onload = ()=>{
+      const max = 1600, k = Math.min(1, max/Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b=>resolve(b && b.size < file.size*1.2 ? b : file), 'image/jpeg', 0.82);
+    };
+    img.onerror = ()=>resolve(file);
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function subirFoto(id, i, file){
+  const blob = await comprimirFoto(file);
+  const tipo = blob.type || 'image/jpeg';
+  const ext = tipo==='image/png' ? 'png' : tipo==='image/webp' ? 'webp' : 'jpg';
+  const path = `${id}/${i+1}-${uuid().slice(0,8)}.${ext}`;
+  const r = await fetch(`${SB_URL}/storage/v1/object/cotizaciones-fotos/${path}`, {method:'POST', headers:{...SB_HEADERS, 'Content-Type':tipo, 'x-upsert':'false'}, body:blob});
+  if(!r.ok) throw new Error('foto '+(i+1)+': '+r.status);
+  return `${SB_URL}/storage/v1/object/public/cotizaciones-fotos/${path}`;
+}
+async function guardarEnCRM(){
+  const errEl = document.getElementById('errEnvio');
+  errEl.textContent = '';
+  const nombre = document.getElementById('nombre').value.trim();
+  const telefono = document.getElementById('telefono').value.replace(/\D/g,'');
+  if(!nombre || telefono.length < 6){ errEl.textContent = 'Completá tu nombre y tu WhatsApp para enviar la cotización.'; document.getElementById('nombre').scrollIntoView({behavior:'smooth',block:'center'}); return; }
+  if(!ultimo || enviado) return;
+  const btn = document.getElementById('btnEnviar');
+  btn.disabled = true; btn.textContent = fotos.length ? 'Subiendo fotos...' : 'Enviando...';
+  const id = uuid();
+  try{
+    const urls = [];
+    for(let i=0;i<fotos.length;i++){ btn.textContent = `Subiendo foto ${i+1} de ${fotos.length}...`; urls.push(await subirFoto(id, i, fotos[i].file)); }
+    btn.textContent = 'Enviando...';
+    const fila = {
+      id, nombre, telefono, modelo:ultimo.modelo, capacidad:ultimo.cap, bateria:BATERIA_TXT[estado.bateria],
+      detalles:{ pantalla_rota:estado.pantalla==='si', faceid_funciona:estado.faceid==='si', tapa_rota:estado.tapa==='si', camara_funciona:estado.camara==='si', otro_problema:estado.otro==='si', otro_detalle:estado.otro==='si'?document.getElementById('otroTxt').value.trim().slice(0,500):'', precio_lista:ultimo.lista||null, link_fecha:DATA.f||null },
+      resultado:ultimo.tipo, precio:ultimo.tipo==='ok'?ultimo.precio:null,
+      motivo:ultimo.tipo==='revision'?ultimo.revision.join(', '):ultimo.tipo==='rechazado'?'pantalla rota':null,
+      fotos:urls
+    };
+    const r = await fetch(`${SB_URL}/rest/v1/cotizaciones_online`, {method:'POST', headers:{...SB_HEADERS, 'Content-Type':'application/json', Prefer:'return=minimal'}, body:JSON.stringify(fila)});
+    if(!r.ok) throw new Error('guardar: '+r.status+' '+(await r.text()).slice(0,120));
+    enviado = true;
+    btn.style.display = 'none';
+    document.getElementById('enviadoOk').style.display = 'block';
+    if(DATA.w) document.getElementById('btnWa').style.display = 'block';
+  }catch(e){
+    console.error(e);
+    btn.disabled = false; btn.textContent = 'Reintentar envío';
+    errEl.textContent = DATA.w ? 'No pudimos enviar la cotización. Probá de nuevo o mandala por WhatsApp.' : 'No pudimos enviar la cotización. Probá de nuevo en unos minutos.';
+    if(DATA.w){ const w = document.getElementById('btnWa'); w.textContent = 'Enviar por WhatsApp'; w.style.display = 'block'; }
+  }
 }
 
 /* ---------- Fotos (hasta 4). WhatsApp no acepta fotos por link, se envían con el menú Compartir del celular ---------- */
@@ -327,6 +413,7 @@ function init(){
   })));
   document.getElementById('btnCotizar').addEventListener('click', mostrarResultado);
   document.getElementById('btnWa').addEventListener('click', enviarWa);
+  document.getElementById('btnEnviar').addEventListener('click', guardarEnCRM);
   document.getElementById('btnFotos').addEventListener('click', enviarFotos);
   document.getElementById('inputFotos').addEventListener('change', e=>{ agregarFotos(e.target.files); e.target.value=''; });
   if(DATA.f){
